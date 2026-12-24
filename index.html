@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas Musical Scoreboard</title>
+<meta name="claude:search" content="A simple judging page for Christmas musical videos. Manage and share video links, let judges tap scores out of 100 points, and average results.">
+<style>
+:root{--bg:#eef4f6;--card:#fff;--ink:#14302a;--line:#cbdadb;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f201d;--card:#172e29;--ink:#e9f3f0;--line:#31504a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+header{background:#17594a;color:#fff;text-align:center;padding:16px;border-bottom:8px solid #b3262e}h1{margin:0;font-size:1.5rem}
+main{max-width:700px;margin:auto;padding:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0}
+a.video-link{display:inline-block;padding:8px 0;font-weight:700}
+input::placeholder{opacity:.45}
+button{font:700 1rem system-ui,sans-serif;padding:10px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.link-row{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;align-items:center;margin:8px 0}
+.link-row input{margin:0}
+.share-row{display:flex;gap:8px;align-items:center}
+.share-row input{min-width:0}
+.share-row button,.link-row button{padding:8px}
+@media(max-width:520px){.link-row{grid-template-columns:1fr}.share-row{align-items:stretch;flex-direction:column}}
+.lv{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}button[aria-pressed=true]{background:#b3262e;color:#fff}
+.big{width:100%;background:#17594a;color:#fff;margin-bottom:10px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+</style></head><body>
+<header><div style="font:700 1.1rem system-ui,sans-serif;color:#f2c14e">Kru Kristel</div><h1>Christmas Musical Scoreboard</h1>100 points<div style="font-size:.85rem">Created by Kristel Joelle F. Acaya</div></header>
+<main>
+<section><label>Judge’s name<input id="judge"></label><label>Level<input id="level" placeholder="Input Level"></label></section>
+<section>
+<h2>Video links</h2>
+<details>
+<summary>Manage video links</summary>
+<p>Add, update, or remove a video link. Use the share button to create a link that keeps this exact list for everyone who opens it.</p>
+<div id="linkEditor"></div>
+<button type="button" id="addVideo">+ Add video link</button>
+<div class="share-row"><button type="button" id="shareVideos">Share video links</button><input id="shareLink" readonly aria-label="Shareable video links URL" placeholder="Your shareable link will appear here"></div>
+<p id="videoMsg" role="status"></p>
+</details>
+</section>
+<div id="cards"></div>
+<button class="big" id="save">Save my scores</button>
+<p id="msg" role="status"></p>
+<button class="big" id="mine">My results (screenshot this)</button>
+<dialog id="minepop" style="width:min(94vw,520px);max-height:90vh;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)"><div id="minebox"></div><button class="big" id="mineclose">Close</button></dialog>
+<button class="big" id="view">View summary</button>
+<dialog id="pop" style="width:min(92vw,640px);max-height:85vh;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)"><h2>Summary preview</h2><p>Tap a class to see its details.</p><div id="results"></div><button class="big" id="close">Close</button></dialog>
+<button class="big" id="xl">Download Excel</button>
+<button class="big" id="reset" style="background:#b3262e">Reset all</button>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,text,p)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(p)p.append(e);return e};
+const rub=[['English Pronunciation การออกเสียงภาษาอังกฤษ',25,'Clear and correct pronunciation of English words and dialogues. / ออกเสียงคำศัพท์และบทสนทนาภาษาอังกฤษได้ชัดเจนและถูกต้อง'],['Acting and Expression การแสดงและการถ่ายทอดอารมณ์',25,'Shows emotions, gestures, and confidence while acting. / แสดงอารมณ์ ท่าทาง และความมั่นใจในการแสดง'],['Singing and Performance การร้องเพลงและการแสดง',20,'Good singing, rhythm, and coordination with the music. / ร้องเพลงได้ดี รักษาจังหวะ และแสดงได้สอดคล้องกับดนตรี'],['Teamwork and Participation การทำงานเป็นทีมและการมีส่วนร่วม',15,'Shows cooperation and active participation among group members. / มีความร่วมมือและการมีส่วนร่วมของสมาชิกในกลุ่ม'],['Creativity and Costumes ความคิดสร้างสรรค์และเครื่องแต่งกาย',15,'Creative presentation, appropriate costumes, and use of props. / มีความคิดสร้างสรรค์ในการนำเสนอ เครื่องแต่งกายเหมาะสม และใช้อุปกรณ์ประกอบการแสดง']];
+const videoKey='musical-video-links-v1';
+const defaultVideos=[
+{title:'P.5/1',url:'https://canva.link/noul2035yow19r1'},
+{title:'P.5/3',url:'https://canva.link/g77z30zs8v6dbek'},
+{title:'P.5/4',url:'https://canva.link/ni5ahes439ui6uz'}
+];
+function cleanVideos(value){
+if(!Array.isArray(value))throw new Error('Video links must be a list.');
+return value.map(v=>({title:String(v.title||'').trim(),url:String(v.url||'').trim()}));
+}
+function readSharedVideos(){
+const match=location.hash.match(/^#videos=(.*)$/);
+if(!match)return null;
+return cleanVideos(JSON.parse(decodeURIComponent(match[1])));
+}
+let videos=defaultVideos;
+try{
+const shared=readSharedVideos();
+if(shared)videos=shared;
+else{const local=localStorage.getItem(videoKey);if(local)videos=cleanVideos(JSON.parse(local))}
+}catch(e){$('videoMsg').textContent='Could not load the saved video links. The original links are shown.'}
+let saved=[],last='';try{saved=JSON.parse(localStorage.getItem('simple2'))||[]}catch(e){}
+const make=(n,video)=>{const s=el('section',null,$('cards')),c={pick:{},groups:[],section:s};
+const details=el('details',null,s);c.classDetails=details;
+const summary=el('summary','Class '+n,details);c.classSummary=summary;
+const link=el('a',video.title,details);link.className='video-link';link.target='_blank';link.rel='noopener';c.videoLink=link;
+try{const parsed=new URL(video.url);if(parsed.protocol==='http:'||parsed.protocol==='https:')link.href=parsed.href;else link.textContent+=' (invalid link)'}catch(e){link.textContent+=' (add a valid link above)'}
+rub.forEach(([r,m,d],i)=>{el('div',r+' ('+m+')',details).style.fontWeight='700';el('div',d,details).style.fontSize='.85rem';const g=el('div',null,details);g.className='lv';c.groups.push(g);
+[1,2,3,4,5].forEach(k=>{const x=m*k/5,b=el('button',x,g);b.setAttribute('aria-pressed',false);b.onclick=()=>{c.pick[i]=x;[...g.children].forEach(y=>y.setAttribute('aria-pressed',y===b));c.tot.textContent='Total: '+sum(c)+' / 100'}})});
+c.name=el('input',null,details);c.name.placeholder='Input Class';c.name.setAttribute('aria-label','Class for video '+n);
+c.tot=el('h2','Total: 0 / 100',details);c.note=el('textarea',null,details);c.note.placeholder='Comments';return c};
+let cards=[];
+function renderCards(){ $('cards').textContent='';cards=videos.map((v,i)=>make(i+1,v)) }
+function persistVideos(){
+try{localStorage.setItem(videoKey,JSON.stringify(videos))}
+catch(e){$('videoMsg').textContent='Links are updated for this page, but browser storage failed. Share the page link to keep the changes.'}
+}
+function renderLinkEditor(){
+const editor=$('linkEditor');editor.textContent='';
+videos.forEach((video,i)=>{
+const row=el('div',null,editor);row.className='link-row';
+let remove;
+const title=el('input',null,row);title.value=video.title;title.placeholder='Video name';title.setAttribute('aria-label','Video '+(i+1)+' name');
+title.oninput=()=>{video.title=title.value;cards[i].videoLink.textContent=video.title||'Untitled video';remove.setAttribute('aria-label','Remove '+(video.title||'video link'));persistVideos()};
+const url=el('input',null,row);url.type='url';url.value=video.url;url.placeholder='https://example.com/video';url.setAttribute('aria-label','Video '+(i+1)+' URL');
+url.oninput=()=>{video.url=url.value;const link=cards[i].videoLink;link.removeAttribute('href');link.textContent=video.title||'Untitled video';
+try{const parsed=new URL(video.url);if(parsed.protocol==='http:'||parsed.protocol==='https:')link.href=parsed.href;else link.textContent+=' (invalid link)'}catch(e){link.textContent+=' (add a valid link above)'}
+persistVideos()};
+remove=el('button','Remove',row);remove.type='button';remove.setAttribute('aria-label','Remove '+(video.title||'video link'));
+remove.onclick=()=>{videos.splice(i,1);cards.splice(i,1)[0].section.remove();cards.forEach((card,index)=>{card.classSummary.textContent='Class '+(index+1);card.name.setAttribute('aria-label','Class for video '+(index+1))});renderLinkEditor();$('videoMsg').textContent='Video link removed.';persistVideos()};
+});
+}
+renderLinkEditor();renderCards();
+$('addVideo').onclick=()=>{const video={title:'New video',url:''};videos.push(video);cards.push(make(videos.length,video));renderLinkEditor();$('videoMsg').textContent='Video link added. Enter its name and URL.';persistVideos()};
+$('shareVideos').onclick=async()=>{
+const msg=$('videoMsg');
+for(let i=0;i<videos.length;i++){
+if(!videos[i].title||!videos[i].url){msg.textContent='Enter a name and URL for every video before sharing.';return}
+try{const parsed=new URL(videos[i].url);if(parsed.protocol!=='http:'&&parsed.protocol!=='https:')throw new Error()}
+catch(e){msg.textContent='Video '+(i+1)+' needs a valid http or https URL.';return}
+}
+const shareUrl=location.href.split('#')[0]+'#videos='+encodeURIComponent(JSON.stringify(videos));
+$('shareLink').value=shareUrl;
+try{await navigator.clipboard.writeText(shareUrl);msg.textContent='Share link copied. It includes the current video links.'}
+catch(e){$('shareLink').focus();$('shareLink').select();msg.textContent='Share link created. Copy the URL shown above.'}
+};
+function sum(c){return Object.values(c.pick).reduce((a,b)=>a+b,0)}
+function tally(){const by={};saved.forEach(s=>(by[s.cls]=by[s.cls]||[]).push(s.total));
+return Object.entries(by).map(([c,a])=>[c,Math.round(a.reduce((x,y)=>x+y)/a.length*100)/100,a.length]).sort((a,b)=>b[1]-a[1])}
+function results(){const r=$('results');r.textContent='';if(!saved.length){el('p','No scores yet.',r);return}
+const all=tally(),lv=c=>c.split('/')[0];
+[...new Set(all.map(x=>lv(x[0])))].sort().forEach(l=>{el('h3',l,r);const g=all.filter(x=>lv(x[0])===l);
+g.forEach(([c,avg,n])=>{const d=el('details',null,r);d.style.cssText='border-bottom:1px solid var(--line);padding:8px 0';
+el('summary','Rank '+(1+g.filter(x=>x[1]>avg).length)+' · '+c+' · '+avg+' / 100 · '+n+(n<2?' judge (needs 1 more)':' judges'),d).style.fontWeight='700';
+const mine=saved.filter(s=>s.cls===c);
+rub.forEach(([name,max],i)=>el('div',name+': '+Math.round(mine.reduce((a,s)=>a+s.scores[i],0)/n*100)/100+' / '+max,d));
+mine.forEach(s=>el('p',s.judge+' ('+s.total+')'+(s.note?': '+s.note:''),d))})})}
+$('save').onclick=()=>{const j=$('judge').value.trim(),m=$('msg');if(!j){m.textContent='Type your name first.';return}
+const done=cards.filter(c=>Object.keys(c.pick).length===rub.length&&c.name.value.trim());
+if(!done.length||cards.some(c=>{const k=Object.keys(c.pick).length;return k&&k<rub.length})){m.textContent='Finish every score for each video you started.';return}
+done.forEach(c=>{const cls=c.name.value.trim();saved=saved.filter(s=>s.cls!==cls||s.judge!==j);saved.push({cls,judge:j,total:sum(c),note:c.note.value,scores:rub.map((x,i)=>c.pick[i])});
+c.pick={};c.note.value='';c.tot.textContent='Total: 0 / 100';c.groups.forEach(g=>[...g.children].forEach(b=>b.setAttribute('aria-pressed',false)))});
+try{localStorage.setItem('simple2',JSON.stringify(saved));m.textContent='Saved. Next judge can start.'}catch(e){m.textContent='Saved for now. Download Excel before closing.'}
+last=j;$('judge').value='';results()};
+$('xl').onclick=async()=>{const m=$('msg');if(!saved.length){m.textContent='Save a score first.';return}
+const wb=XLSX.utils.book_new(),add=(n,d)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),n);
+add('Results',[['Class','Average','Judges'],...tally()]);
+add('All scores',[['Class','Judge',...rub.map(r=>r[0]),'Total','Comments'],...saved.map(s=>[s.cls,s.judge,...s.scores,s.total,s.note])]);
+try{const d=await claude.use('downloads');await d.save({filename:'musical-scores.xlsx',data:new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})])})}catch(e){m.textContent='Download did not work. Open this page while signed in and try again.'}};
+results();
+$('view').onclick=()=>{results();$('pop').showModal()};$('close').onclick=()=>$('pop').close();
+$('mine').onclick=()=>{const j=$('judge').value.trim()||last,mine=saved.filter(s=>s.judge===j);if(!mine.length){$('msg').textContent='Save your scores first, or type your name.';return}
+const b=$('minebox');b.textContent='';el('h2','Judge: '+j,b);el('div','Kru Kristel \u00b7 Christmas Musical',b);mine.forEach(s=>{el('h3',s.cls+' \u00b7 '+s.total+' / 100',b);rub.forEach(([n,m],i)=>el('div',n.replace(/ [\u0E00-\u0E7F].*/,'')+': '+s.scores[i]+' / '+m,b));if(s.note)el('p','Comments: '+s.note,b)});$('minepop').showModal()};
+$('mineclose').onclick=()=>$('minepop').close();
+let armed;$('reset').onclick=()=>{const b=$('reset');if(!armed){b.textContent='Tap again to erase all scores and videos';armed=setTimeout(()=>{armed=0;b.textContent='Reset all'},4000);return}
+clearTimeout(armed);armed=0;b.textContent='Reset all';saved=[];try{localStorage.removeItem('simple2')}catch(e){}$('judge').value='';renderCards();results();$('msg').textContent='Everything was reset.'};
+</script></body></html>
