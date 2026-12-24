@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas Musical Scoreboard</title>
+<meta name="claude:search" content="A simple judging page for Christmas musical videos. Manage and share video links and editable scoring criteria, let judges score performances, and average results.">
+<style>
+:root{--bg:#eef4f6;--card:#fff;--ink:#14302a;--line:#cbdadb;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f201d;--card:#172e29;--ink:#e9f3f0;--line:#31504a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+header{background:#17594a;color:#fff;text-align:center;padding:16px;border-bottom:8px solid #b3262e}h1{margin:0;font-size:1.5rem}
+main{max-width:700px;margin:auto;padding:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0}
+a.video-link{display:inline-block;padding:8px 0;font-weight:700}
+input::placeholder{opacity:.45}
+button{font:700 1rem system-ui,sans-serif;padding:10px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.link-row{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;align-items:center;margin:8px 0}
+.link-row input{margin:0}
+.criterion-row{display:grid;grid-template-columns:2fr .7fr 3fr auto;gap:8px;align-items:start;margin:8px 0}
+.criterion-row input,.criterion-row textarea{margin:0}
+.share-row{display:flex;gap:8px;align-items:center}
+.share-row input{min-width:0}
+.share-row button,.link-row button{padding:8px}
+@media(max-width:520px){.link-row,.criterion-row{grid-template-columns:1fr}.share-row{align-items:stretch;flex-direction:column}}
+.lv{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}button[aria-pressed=true]{background:#b3262e;color:#fff}
+.big{width:100%;background:#17594a;color:#fff;margin-bottom:10px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+</style></head><body>
+<header><div style="font:700 1.1rem system-ui,sans-serif;color:#f2c14e">Kru Kristel</div><h1>Christmas Musical Scoreboard</h1><span id="scorePossible">100 points</span><div style="font-size:.85rem">Created by Kristel Joelle F. Acaya</div></header>
+<main>
+<section><label>Judge’s name<input id="judge"></label><label>Level<input id="level" placeholder="Input Level"></label></section>
+<section>
+<h2>Video links</h2>
+<details id="videoManager">
+<summary>Manage video links</summary>
+<p>Add, update, or remove a video link. Share the page setup to include the video links and scoring criteria.</p>
+<div id="linkEditor"></div>
+<button type="button" id="addVideo">+ Add video link</button>
+<div class="share-row"><button type="button" id="shareVideos">Share page setup</button><input id="shareLink" readonly aria-label="Shareable page setup URL" placeholder="Your shareable link will appear here"></div>
+<p id="videoMsg" role="status"></p>
+</details>
+</section>
+<div id="cards"></div>
+<button class="big" id="save">Save my scores</button>
+<p id="msg" role="status"></p>
+<button class="big" id="mine">My results (screenshot this)</button>
+<dialog id="minepop" style="width:min(94vw,520px);max-height:90vh;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)"><div id="minebox"></div><button class="big" id="mineclose">Close</button></dialog>
+<button class="big" id="view">View summary</button>
+<dialog id="pop" style="width:min(92vw,640px);max-height:85vh;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)"><h2>Summary preview</h2><p>Tap a class to see its details.</p><div id="results"></div><button class="big" id="close">Close</button></dialog>
+<button class="big" id="xl">Download Excel</button>
+<button class="big" type="button" id="editRubric" aria-expanded="false">Edit criteria &amp; scores</button>
+<section id="rubricEditor" hidden>
+<h2>Scoring criteria</h2>
+<p>Edit criterion names, descriptions, and maximum points; add or remove criteria as needed. Saving changes clears unfinished scores, but keeps saved results.</p>
+<div id="rubricRows"></div>
+<button type="button" id="addCriterion">+ Add criterion</button>
+<button type="button" id="saveRubric">Save criteria</button>
+<p id="rubricMsg" role="status"></p>
+</section>
+<button class="big" id="reset" style="background:#b3262e">Reset all</button>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,text,p)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(p)p.append(e);return e};
+const defaultRubric=[['English Pronunciation การออกเสียงภาษาอังกฤษ',25,'Clear and correct pronunciation of English words and dialogues. / ออกเสียงคำศัพท์และบทสนทนาภาษาอังกฤษได้ชัดเจนและถูกต้อง'],['Acting and Expression การแสดงและการถ่ายทอดอารมณ์',25,'Shows emotions, gestures, and confidence while acting. / แสดงอารมณ์ ท่าทาง และความมั่นใจในการแสดง'],['Singing and Performance การร้องเพลงและการแสดง',20,'Good singing, rhythm, and coordination with the music. / ร้องเพลงได้ดี รักษาจังหวะ และแสดงได้สอดคล้องกับดนตรี'],['Teamwork and Participation การทำงานเป็นทีมและการมีส่วนร่วม',15,'Shows cooperation and active participation among group members. / มีความร่วมมือและการมีส่วนร่วมของสมาชิกในกลุ่ม'],['Creativity and Costumes ความคิดสร้างสรรค์และเครื่องแต่งกาย',15,'Creative presentation, appropriate costumes, and use of props. / มีความคิดสร้างสรรค์ในการนำเสนอ เครื่องแต่งกายเหมาะสม และใช้อุปกรณ์ประกอบการแสดง']];
+const videoKey='musical-video-links-v1';
+const rubricKey='musical-rubric-v1';
+const defaultVideos=[];
+const copyDefaultRubric=()=>defaultRubric.map(item=>[...item]);
+const formatPoints=value=>String(Number(Number(value).toFixed(2)));
+const totalPossible=()=>rub.reduce((total,item)=>total+Number(item[1]),0);
+function cleanVideos(value){
+if(!Array.isArray(value))throw new Error('Video links must be a list.');
+return value.map(v=>({title:String(v.title||'').trim(),url:String(v.url||'').trim()}));
+}
+function cleanRubric(value){
+if(!Array.isArray(value))throw new Error('Scoring criteria must be a list.');
+return value.map(item=>{
+if(!Array.isArray(item)||item.length<3)throw new Error('Each criterion needs a name, maximum points, and description.');
+const name=String(item[0]||'').trim(),points=Number(item[1]),description=String(item[2]||'').trim();
+if(!name||!Number.isFinite(points)||points<=0)throw new Error('Each criterion needs a name and positive maximum points.');
+return [name,Number(points.toFixed(2)),description];
+});
+}
+const copyDefaultVideos=()=>defaultVideos.map(video=>({...video}));
+let videos=copyDefaultVideos();
+let rub=copyDefaultRubric();
+function readSharedConfig(){
+let match=location.hash.match(/^#config=(.*)$/);
+if(match){const config=JSON.parse(decodeURIComponent(match[1]));return {videos:cleanVideos(config.videos),rubric:cleanRubric(config.rubric)}}
+match=location.hash.match(/^#videos=(.*)$/);
+if(match)return {videos:cleanVideos(JSON.parse(decodeURIComponent(match[1]))),rubric:copyDefaultRubric()};
+return null;
+}
+try{
+const shared=readSharedConfig();
+if(shared){videos=shared.videos;rub=shared.rubric}
+else{
+const localVideos=localStorage.getItem(videoKey),localRubric=localStorage.getItem(rubricKey);
+if(localVideos)videos=cleanVideos(JSON.parse(localVideos));
+if(localRubric)rub=cleanRubric(JSON.parse(localRubric));
+}
+}catch(e){$('videoMsg').textContent='Could not load saved setup. Default criteria and an empty video list are shown.'}
+$('videoManager').open=videos.length===0;
+let saved=[],last='';try{saved=(JSON.parse(localStorage.getItem('simple2'))||[]).map(item=>({...item,rubric:Array.isArray(item.rubric)?cleanRubric(item.rubric):copyDefaultRubric(),maxPoints:Number(item.maxPoints)||100}))}catch(e){}
+const make=(n,video)=>{const s=el('section',null,$('cards')),c={pick:{},groups:[],section:s};
+const details=el('details',null,s);c.classDetails=details;
+const summary=el('summary','Class '+n,details);c.classSummary=summary;
+const link=el('a',video.title,details);link.className='video-link';link.target='_blank';link.rel='noopener';c.videoLink=link;
+try{const parsed=new URL(video.url);if(parsed.protocol==='http:'||parsed.protocol==='https:')link.href=parsed.href;else link.textContent+=' (invalid link)'}catch(e){link.textContent+=' (add a valid link above)'}
+rub.forEach(([r,m,d],i)=>{el('div',r+' ('+formatPoints(m)+')',details).style.fontWeight='700';el('div',d,details).style.fontSize='.85rem';const g=el('div',null,details);g.className='lv';c.groups.push(g);
+[1,2,3,4,5].forEach(k=>{const x=Math.round(m*k/5*100)/100,b=el('button',formatPoints(x),g);b.setAttribute('aria-pressed',false);b.onclick=()=>{c.pick[i]=x;[...g.children].forEach(y=>y.setAttribute('aria-pressed',y===b));c.tot.textContent='Total: '+formatPoints(sum(c))+' / '+formatPoints(totalPossible())}})});
+c.name=el('input',null,details);c.name.placeholder='Input Class';c.name.setAttribute('aria-label','Class for video '+n);
+c.tot=el('h2','Total: 0 / '+formatPoints(totalPossible()),details);c.note=el('textarea',null,details);c.note.placeholder='Comments';return c};
+let cards=[];
+function renderCards(){ $('cards').textContent='';cards=videos.map((v,i)=>make(i+1,v)) }
+function updateTotalDisplay(){
+$('scorePossible').textContent=formatPoints(totalPossible())+' points';
+cards.forEach(card=>card.tot.textContent='Total: '+formatPoints(sum(card))+' / '+formatPoints(totalPossible()));
+}
+let rubricDraft=[];
+function renderRubricEditor(){
+const editor=$('rubricRows');editor.textContent='';
+rubricDraft.forEach((criterion,i)=>{
+const row=el('div',null,editor);row.className='criterion-row';
+const name=el('input',null,row);name.value=criterion[0];name.placeholder='Criterion name';name.setAttribute('aria-label','Criterion '+(i+1)+' name');name.oninput=()=>criterion[0]=name.value;
+const points=el('input',null,row);points.type='number';points.min='0.01';points.step='any';points.value=criterion[1];points.setAttribute('aria-label','Criterion '+(i+1)+' maximum points');points.oninput=()=>criterion[1]=points.value===''?NaN:Number(points.value);
+const description=el('textarea',null,row);description.value=criterion[2];description.placeholder='Description';description.setAttribute('aria-label','Criterion '+(i+1)+' description');description.oninput=()=>criterion[2]=description.value;
+const remove=el('button','Remove',row);remove.type='button';remove.setAttribute('aria-label','Remove criterion '+(i+1));remove.onclick=()=>{rubricDraft.splice(i,1);renderRubricEditor()};
+});
+}
+function persistRubric(){
+try{localStorage.setItem(rubricKey,JSON.stringify(rub));return true}
+catch(e){return false}
+}
+function persistVideos(){
+try{localStorage.setItem(videoKey,JSON.stringify(videos))}
+catch(e){$('videoMsg').textContent='Links are updated for this page, but browser storage failed. Share the page link to keep the changes.'}
+}
+function renderLinkEditor(){
+const editor=$('linkEditor');editor.textContent='';
+videos.forEach((video,i)=>{
+const row=el('div',null,editor);row.className='link-row';
+let remove;
+const title=el('input',null,row);title.value=video.title;title.placeholder='Video name';title.setAttribute('aria-label','Video '+(i+1)+' name');
+title.oninput=()=>{video.title=title.value;cards[i].videoLink.textContent=video.title||'Untitled video';remove.setAttribute('aria-label','Remove '+(video.title||'video link'));persistVideos()};
+const url=el('input',null,row);url.type='url';url.value=video.url;url.placeholder='https://example.com/video';url.setAttribute('aria-label','Video '+(i+1)+' URL');
+url.oninput=()=>{video.url=url.value;const link=cards[i].videoLink;link.removeAttribute('href');link.textContent=video.title||'Untitled video';
+try{const parsed=new URL(video.url);if(parsed.protocol==='http:'||parsed.protocol==='https:')link.href=parsed.href;else link.textContent+=' (invalid link)'}catch(e){link.textContent+=' (add a valid link above)'}
+persistVideos()};
+remove=el('button','Remove',row);remove.type='button';remove.setAttribute('aria-label','Remove '+(video.title||'video link'));
+remove.onclick=()=>{videos.splice(i,1);cards.splice(i,1)[0].section.remove();cards.forEach((card,index)=>{card.classSummary.textContent='Class '+(index+1);card.name.setAttribute('aria-label','Class for video '+(index+1))});renderLinkEditor();$('videoMsg').textContent='Video link removed.';persistVideos()};
+});
+}
+renderLinkEditor();renderCards();updateTotalDisplay();
+$('editRubric').onclick=()=>{
+if($('rubricEditor').hidden){rubricDraft=rub.map(item=>[...item]);renderRubricEditor();$('rubricEditor').hidden=false;$('editRubric').textContent='Close criteria editor';$('editRubric').setAttribute('aria-expanded','true');$('rubricMsg').textContent=''}
+else{$('rubricEditor').hidden=true;$('editRubric').textContent='Edit criteria & scores';$('editRubric').setAttribute('aria-expanded','false')}
+};
+$('addCriterion').onclick=()=>{rubricDraft.push(['New criterion',10,'']);renderRubricEditor()};
+$('saveRubric').onclick=()=>{
+const msg=$('rubricMsg');
+let updated;
+try{updated=cleanRubric(rubricDraft);if(!updated.length)throw new Error('Keep at least one scoring criterion.')}
+catch(e){msg.textContent=e.message;return}
+rub=updated;
+const unfinished=cards.some(card=>Object.keys(card.pick).length||card.name.value.trim()||card.note.value.trim());
+renderCards();updateTotalDisplay();
+$('rubricEditor').hidden=true;$('editRubric').textContent='Edit criteria & scores';$('editRubric').setAttribute('aria-expanded','false');
+msg.textContent=persistRubric()?(unfinished?'Criteria saved. Unfinished scores were cleared; saved results were kept.':'Criteria saved.'):'Criteria updated for this page, but browser storage failed. Share the page setup to keep the changes.';
+};
+$('addVideo').onclick=()=>{const video={title:'New video',url:''};videos.push(video);cards.push(make(videos.length,video));renderLinkEditor();$('videoMsg').textContent='Video link added. Enter its name and URL.';persistVideos()};
+$('shareVideos').onclick=async()=>{
+const msg=$('videoMsg');
+if(!rub.length){msg.textContent='Add at least one criterion before sharing the page setup.';return}
+for(let i=0;i<videos.length;i++){
+if(!videos[i].title||!videos[i].url){msg.textContent='Enter a name and URL for every video before sharing.';return}
+try{const parsed=new URL(videos[i].url);if(parsed.protocol!=='http:'&&parsed.protocol!=='https:')throw new Error()}
+catch(e){msg.textContent='Video '+(i+1)+' needs a valid http or https URL.';return}
+}
+const shareUrl=location.href.split('#')[0]+'#config='+encodeURIComponent(JSON.stringify({videos,rubric:rub}));
+$('shareLink').value=shareUrl;
+try{await navigator.clipboard.writeText(shareUrl);msg.textContent='Share link copied. It includes the current videos and criteria.'}
+catch(e){$('shareLink').focus();$('shareLink').select();msg.textContent='Share link created. Copy the URL shown above.'}
+};
+function sum(c){return Math.round(Object.values(c.pick).reduce((a,b)=>a+b,0)*100)/100}
+function tally(){const by={};saved.forEach(s=>{const possible=Number(s.maxPoints)||100;(by[s.cls]=by[s.cls]||[]).push(possible?Number(s.total)/possible*100:0)});
+return Object.entries(by).map(([c,a])=>[c,Math.round(a.reduce((x,y)=>x+y)/a.length*100)/100,a.length]).sort((a,b)=>b[1]-a[1])}
+function results(){const r=$('results');r.textContent='';if(!saved.length){el('p','No scores yet.',r);return}
+const all=tally(),lv=c=>c.split('/')[0];
+[...new Set(all.map(x=>lv(x[0])))].sort().forEach(l=>{el('h3',l,r);const g=all.filter(x=>lv(x[0])===l);
+g.forEach(([c,avg,n])=>{const d=el('details',null,r);d.style.cssText='border-bottom:1px solid var(--line);padding:8px 0';
+el('summary','Rank '+(1+g.filter(x=>x[1]>avg).length)+' · '+c+' · '+avg+' / 100 average · '+n+(n<2?' judge (needs 1 more)':' judges'),d).style.fontWeight='700';
+saved.filter(s=>s.cls===c).forEach(s=>{
+el('p',s.judge+' ('+formatPoints(s.total)+' / '+formatPoints(s.maxPoints)+' points)'+(s.note?': '+s.note:''),d);
+(s.rubric||defaultRubric).forEach(([name,max],i)=>el('div',name+': '+formatPoints(s.scores[i])+' / '+formatPoints(max),d));
+})})})}
+$('save').onclick=()=>{const j=$('judge').value.trim(),m=$('msg');if(!j){m.textContent='Type your name first.';return}
+if(!rub.length){m.textContent='Add at least one scoring criterion first.';return}
+if(!cards.length){m.textContent='Add at least one video link before saving scores.';return}
+const done=cards.filter(c=>Object.keys(c.pick).length===rub.length&&c.name.value.trim());
+if(!done.length||cards.some(c=>{const k=Object.keys(c.pick).length;return k&&k<rub.length})){m.textContent='Finish every score for each video you started.';return}
+done.forEach(c=>{const cls=c.name.value.trim();saved=saved.filter(s=>s.cls!==cls||s.judge!==j);saved.push({cls,judge:j,total:sum(c),maxPoints:totalPossible(),rubric:rub.map(item=>[...item]),note:c.note.value,scores:rub.map((x,i)=>c.pick[i])});
+c.pick={};c.note.value='';c.tot.textContent='Total: 0 / '+formatPoints(totalPossible());c.groups.forEach(g=>[...g.children].forEach(b=>b.setAttribute('aria-pressed',false)))});
+try{localStorage.setItem('simple2',JSON.stringify(saved));m.textContent='Saved. Next judge can start.'}catch(e){m.textContent='Saved for now. Download Excel before closing.'}
+last=j;$('judge').value='';results()};
+$('xl').onclick=async()=>{const m=$('msg');if(!saved.length){m.textContent='Save a score first.';return}
+const wb=XLSX.utils.book_new(),add=(n,d)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),n);
+add('Results',[['Class','Average (/100)','Judges'],...tally()]);
+add('All scores',[['Class','Judge','Score','Possible','Average (/100)','Criteria scores','Comments'],...saved.map(s=>[s.cls,s.judge,s.total,s.maxPoints,Math.round(s.total/s.maxPoints*10000)/100,(s.rubric||defaultRubric).map((item,i)=>item[0]+': '+s.scores[i]+' / '+item[1]).join('; '),s.note])]);
+try{const d=await claude.use('downloads');await d.save({filename:'musical-scores.xlsx',data:new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})])})}catch(e){m.textContent='Download did not work. Open this page while signed in and try again.'}};
+results();
+$('view').onclick=()=>{results();$('pop').showModal()};$('close').onclick=()=>$('pop').close();
+$('mine').onclick=()=>{const j=$('judge').value.trim()||last,mine=saved.filter(s=>s.judge===j);if(!mine.length){$('msg').textContent='Save your scores first, or type your name.';return}
+const b=$('minebox');b.textContent='';el('h2','Judge: '+j,b);el('div','Kru Kristel \u00b7 Christmas Musical',b);mine.forEach(s=>{el('h3',s.cls+' \u00b7 '+formatPoints(s.total)+' / '+formatPoints(s.maxPoints),b);(s.rubric||defaultRubric).forEach(([n,m],i)=>el('div',n.replace(/ [\u0E00-\u0E7F].*/,'')+': '+formatPoints(s.scores[i])+' / '+formatPoints(m),b));if(s.note)el('p','Comments: '+s.note,b)});$('minepop').showModal()};
+$('mineclose').onclick=()=>$('minepop').close();
+let armed;$('reset').onclick=()=>{const b=$('reset');if(!armed){b.textContent='Tap again to erase all scores and videos';armed=setTimeout(()=>{armed=0;b.textContent='Reset all'},4000);return}
+clearTimeout(armed);armed=0;b.textContent='Reset all';saved=[];last='';videos=copyDefaultVideos();rub=copyDefaultRubric();
+const errors=[];
+try{localStorage.removeItem('simple2')}catch(e){errors.push('saved scores')}
+try{localStorage.removeItem(videoKey)}catch(e){errors.push('saved video links')}
+try{localStorage.removeItem(rubricKey)}catch(e){errors.push('saved scoring criteria')}
+try{location.hash=''}catch(e){errors.push('shared video link settings')}
+$('judge').value='';$('level').value='';$('shareLink').value='';$('videoMsg').textContent='';
+rubricDraft=copyDefaultRubric();$('rubricEditor').hidden=true;$('editRubric').textContent='Edit criteria & scores';$('editRubric').setAttribute('aria-expanded','false');$('rubricMsg').textContent='';
+renderLinkEditor();renderCards();updateTotalDisplay();results();$('videoManager').open=true;
+$('msg').textContent=errors.length?'Reset for this page, but could not clear '+errors.join(' and ')+'. Those settings may return after reload.':'Everything was reset.'};
+</script></body></html>
